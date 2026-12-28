@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hariom All In One - Admin Panel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
+  body { background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+
+  #loginScreen {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 20px;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+  }
+  .login-card {
+    background: #1e293b; border: 1px solid #334155; border-radius: 16px;
+    padding: 32px 24px; width: 100%; max-width: 380px;
+  }
+  .login-card h1 { font-size: 22px; text-align: center; color: #38bdf8; }
+  .login-card p { text-align: center; font-size: 13px; color: #94a3b8; margin-bottom: 24px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 11px 13px; border-radius: 10px;
+    border: 1px solid #334155; background: #0f172a; color: #fff;
+    font-size: 14px; outline: none;
+  }
+  .btn {
+    width: 100%; padding: 12px; border: none; border-radius: 10px;
+    background: linear-gradient(90deg, #2196f3, #0284c7); color: #fff;
+    font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 8px;
+  }
+  .btn.small { width: auto; padding: 8px 14px; font-size: 13px; margin: 0; }
+  .btn.danger { background: linear-gradient(90deg, #ef4444, #b91c1c); }
+  .btn.success { background: linear-gradient(90deg, #10b981, #047857); }
+  .btn.gray { background: #334155; }
+  .error { color: #f87171; font-size: 13px; margin-top: 10px; text-align: center; }
+
+  #dashboard { display: none; padding: 16px; max-width: 1000px; margin: 0 auto; }
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; background: #1e293b; border-radius: 14px;
+    border: 1px solid #334155; margin-bottom: 16px;
+  }
+  .top-bar h2 { font-size: 18px; color: #38bdf8; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tab {
+    padding: 9px 16px; border-radius: 10px; border: 1px solid #334155;
+    background: #1e293b; color: #94a3b8; font-size: 13px; cursor: pointer;
+  }
+  .tab.active { background: #2196f3; color: #fff; border-color: #2196f3; }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  .panel {
+    background: #1e293b; border: 1px solid #334155; border-radius: 14px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .panel h3 { font-size: 15px; color: #f1f5f9; margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .row .field { flex: 1; min-width: 140px; margin-bottom: 0; }
+
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat-card {
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+    padding: 12px; text-align: center;
+  }
+  .stat-card .num { font-size: 20px; font-weight: 700; color: #38bdf8; }
+  .stat-card .lbl { font-size: 10px; color: #94a3b8; margin-top: 4px; }
+
+  .item-card {
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+    padding: 14px; margin-bottom: 10px;
+  }
+  .item-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .key-code { font-family: monospace; font-size: 14px; font-weight: 700; color: #38bdf8; }
+  .item-name { font-size: 15px; font-weight: 700; color: #f1f5f9; }
+  .badge { font-size: 11px; padding: 3px 9px; border-radius: 20px; font-weight: 600; }
+  .badge.active, .badge.approved { background: #064e3b; color: #34d399; }
+  .badge.used { background: #1e3a8a; color: #60a5fa; }
+  .badge.expired, .badge.rejected { background: #7f1d1d; color: #f87171; }
+  .badge.pending { background: #78350f; color: #fbbf24; }
+  .badge.vip { background: #78350f; color: #fbbf24; }
+  .badge.admin { background: #4c1d95; color: #c4b5fd; }
+  .badge.key { background: #1e293b; color: #38bdf8; border: 1px solid #38bdf8; }
+  .item-meta { font-size: 12px; color: #94a3b8; margin-top: 6px; word-break: break-all; line-height: 1.5; }
+  .item-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .item-actions button {
+    padding: 6px 12px; font-size: 12px; border-radius: 8px;
+    border: 1px solid #475569; background: #0f172a; color: #e2e8f0; cursor: pointer;
+  }
+  .item-actions button.danger { border-color: #7f1d1d; color: #f87171; }
+  .item-actions button.success { border-color: #065f46; color: #34d399; }
+  .empty { text-align: center; color: #64748b; padding: 28px; font-size: 14px; }
+  .maint-banner {
+    background: #7f1d1d; color: #fecaca; padding: 10px 14px;
+    border-radius: 10px; margin-bottom: 14px; font-size: 13px; display: none;
+  }
+  .maint-banner.on { display: block; }
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; align-items: center; justify-content: center; z-index: 500; padding: 16px;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: #1e293b; border: 1px solid #334155; border-radius: 14px;
+    padding: 20px; width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto;
+  }
+  .modal h3 { color: #38bdf8; margin-bottom: 14px; font-size: 16px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+  <div class="login-card">
+    <h1>Admin Panel</h1>
+    <p>Hariom All In One Manager</p>
+    <div class="field"><label>Email</label><input id="email" type="email"></div>
+    <div class="field"><label>Password</label><input id="password" type="password"></div>
+    <button class="btn" onclick="login()">Sign In</button>
+    <div id="loginError" class="error"></div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <div class="maint-banner" id="maintBanner">⚠ Maintenance Mode is ON</div>
+  <div class="top-bar">
+    <h2>Hariom Admin</h2>
+    <button class="btn small gray" onclick="logout()">Logout</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card"><div class="num" id="statTotal">0</div><div class="lbl">Total Keys</div></div>
+    <div class="stat-card"><div class="num" id="statActive">0</div><div class="lbl">Active</div></div>
+    <div class="stat-card"><div class="num" id="statUsers">0</div><div class="lbl">Users</div></div>
+    <div class="stat-card"><div class="num" id="statPayments">0</div><div class="lbl">Pending Pay</div></div>
+    <div class="stat-card"><div class="num" id="statVip">0</div><div class="lbl">VIP</div></div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('keys', this)">🔑 Licenses</div>
+    <div class="tab" onclick="switchTab('users', this)">👥 Users</div>
+    <div class="tab" onclick="switchTab('payments', this)">💳 Payments</div>
+    <div class="tab" onclick="switchTab('settings', this)">⚙ Settings</div>
+  </div>
+
+  <!-- KEYS -->
+  <div id="tab-keys" class="section active">
+    <div class="panel">
+      <h3>Generate License Keys</h3>
+      <div class="row">
+        <div class="field"><label>Count</label><input id="genCount" type="number" value="1" min="1" max="100"></div>
+        <div class="field"><label>Expiry (days)</label><input id="genDays" type="number" value="30" min="1"></div>
+        <div class="field"><label>Note</label><input id="genNote" type="text" placeholder="Optional"></div>
+        <button class="btn small" onclick="generateKeys()">Generate</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>All License Keys</h3>
+      <div class="field"><input id="searchKey" type="text" placeholder="Search key / device / note / owner..." oninput="renderKeys()"></div>
+      <div id="keyList"><div class="empty">No keys yet.</div></div>
+    </div>
+  </div>
+
+  <!-- USERS -->
+  <div id="tab-users" class="section">
+    <div class="panel">
+      <h3>Add / Update User</h3>
+      <div class="row">
+        <div class="field"><label>Name</label><input id="userName" type="text"></div>
+        <div class="field"><label>Email</label><input id="userEmail" type="email"></div>
+        <div class="field"><label>Role</label>
+          <select id="userRole">
+            <option value="user">User</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="field"><label>VIP</label>
+          <select id="userVip">
+            <option value="false">No</option>
+            <option value="true">Yes</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Note</label><input id="userNote" type="text"></div>
+      <button class="btn small" onclick="saveUser()">Save User</button>
+      <button class="btn small gray" onclick="clearUserForm()">Clear</button>
+    </div>
+    <div class="panel">
+      <h3>Users List</h3>
+      <div class="field"><input id="searchUser" type="text" placeholder="Search user..." oninput="renderUsers()"></div>
+      <div id="userList"><div class="empty">No users yet.</div></div>
+    </div>
+  </div>
+
+  <!-- PAYMENTS -->
+  <div id="tab-payments" class="section">
+    <div class="panel">
+      <h3>Add Payment Request</h3>
+      <div class="row">
+        <div class="field"><label>User</label>
+          <select id="payUser"></select>
+        </div>
+        <div class="field"><label>Amount</label><input id="payAmount" type="number" value="499"></div>
+        <div class="field"><label>Method</label>
+          <select id="payMethod">
+            <option value="UPI">UPI</option>
+            <option value="Google Pay">Google Pay</option>
+            <option value="PhonePe">PhonePe</option>
+            <option value="Paytm">Paytm</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="field"><label>Txn ID</label><input id="payTxn" type="text" placeholder="UTR / Txn ID"></div>
+        <div class="field"><label>Note</label><input id="payNote" type="text"></div>
+        <button class="btn small" onclick="addPayment()">Add Payment</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Payment Requests</h3>
+      <div class="field"><input id="searchPay" type="text" placeholder="Search payment..." oninput="renderPayments()"></div>
+      <div id="payList"><div class="empty">No payments yet.</div></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div id="tab-settings" class="section">
+    <div class="panel">
+      <h3>Maintenance Mode</h3>
+      <div class="row">
+        <div class="field"><label>Status</label>
+          <select id="maintStatus"><option value="false">OFF</option><option value="true">ON</option></select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Message</label><textarea id="maintMsg" rows="2"></textarea></div>
+      <button class="btn small" onclick="saveMaintenance()">Save</button>
+    </div>
+    <div class="panel">
+      <h3>App Update Config</h3>
+      <div class="row">
+        <div class="field"><label>Version</label><input id="cfgVersion" type="text"></div>
+        <div class="field"><label>Force Update</label>
+          <select id="cfgForce"><option value="false">No</option><option value="true">Yes</option></select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Update URL</label><input id="cfgUrl" type="text"></div>
+      <button class="btn small" onclick="saveUpdateConfig()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="editTitle">Edit</h3>
+    <div id="editBody"></div>
+    <div class="modal-actions">
+      <button class="btn small gray" onclick="closeEdit()">Cancel</button>
+      <button class="btn small" id="editSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase Compat SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyAqnTw7xZO8KzenOjVetnrtiLvFVcAKNps",
+    authDomain: "hariomallinone-3fa55.firebaseapp.com",
+    databaseURL: "https://hariomallinone-3fa55-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "hariomallinone-3fa55",
+    storageBucket: "hariomallinone-3fa55.firebasestorage.app",
+    messagingSenderId: "750434242312",
+    appId: "1:750434242312:web:f6f21584854d39c47666bd"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.database();
+
+  let allKeys = {}, allUsers = {}, allPayments = {}, config = {};
+  let editingUserId = null;
+
+  /* AUTH */
+  function login() {
+    const email = document.getElementById('email').value.trim();
+    const pass = document.getElementById('password').value;
+    const err = document.getElementById('loginError');
+    err.textContent = "";
+    if (!email || !pass) { err.textContent = "Enter email and password"; return; }
+    auth.signInWithEmailAndPassword(email, pass).catch(e => err.textContent = e.message);
+  }
+  function logout() { auth.signOut(); }
+
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      document.getElementById('loginScreen').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'block';
+      attachListeners();
+    } else {
+      document.getElementById('loginScreen').style.display = 'flex';
+      document.getElementById('dashboard').style.display = 'none';
+    }
+  });
+
+  function switchTab(name, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+  }
+
+  let attached = false;
+  function attachListeners() {
+    if (attached) return;
+    attached = true;
+
+    db.ref('licenses').on('value', snap => {
+      allKeys = snap.val() || {};
+      renderKeys(); updateStats();
+    });
+
+    db.ref('users').on('value', snap => {
+      allUsers = snap.val() || {};
+      renderUsers(); fillPayUserDropdown(); updateStats();
+    });
+
+    db.ref('payments').on('value', snap => {
+      allPayments = snap.val() || {};
+      renderPayments(); updateStats();
+    });
+
+    db.ref('config').on('value', snap => {
+      config = snap.val() || {};
+      fillConfig();
+    });
+  }
+
+  /* KEYS */
+  function randomKey() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let parts = [];
+    for (let p = 0; p < 4; p++) {
+      let s = "";
+      for (let i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+      parts.push(s);
+    }
+    return parts.join("-");
+  }
+
+  function generateKeys() {
+    const count = parseInt(document.getElementById('genCount').value) || 1;
+    const days = parseInt(document.getElementById('genDays').value) || 30;
+    const note = document.getElementById('genNote').value.trim();
+    const expiry = Date.now() + days * 24 * 60 * 60 * 1000;
+
+    let updates = {}, generated = [];
+    for (let i = 0; i < count; i++) {
+      const key = randomKey();
+      generated.push(key);
+      updates['licenses/' + key] = {
+        device_id: "", status: "active", expiry: expiry,
+        created: Date.now(), note: note, owner_uid: ""
+      };
+    }
+    db.ref().update(updates).then(() => {
+      alert("Generated:\n\n" + generated.join("\n"));
+      document.getElementById('genNote').value = "";
+    }).catch(e => alert("Error: " + e.message));
+  }
+
+  function renderKeys() {
+    const q = (document.getElementById('searchKey').value || "").toLowerCase();
+    const listEl = document.getElementById('keyList');
+    const keys = Object.keys(allKeys);
+    listEl.innerHTML = "";
+    const now = Date.now();
+
+    if (keys.length === 0) { listEl.innerHTML = '<div class="empty">No keys yet.</div>'; return; }
+
+    keys.sort((a, b) => (allKeys[b].created || 0) - (allKeys[a].created || 0));
+
+    let shown = 0;
+    keys.forEach(key => {
+      const item = allKeys[key];
+      const owner = item.owner_uid && allUsers[item.owner_uid] ? allUsers[item.owner_uid].name : "Unassigned";
+      const hay = (key + " " + (item.device_id || "") + " " + (item.note || "") + " " + owner).toLowerCase();
+      if (q && hay.indexOf(q) === -1) return;
+      shown++;
+
+      const expired = item.expiry && item.expiry < now;
+      const bound = item.device_id && item.device_id.length > 0;
+      const revoked = item.status === "revoked";
+
+      let badgeClass = "active", badgeText = "ACTIVE";
+      if (revoked) { badgeClass = "expired"; badgeText = "REVOKED"; }
+      else if (expired) { badgeClass = "expired"; badgeText = "EXPIRED"; }
+      else if (bound) { badgeClass = "used"; badgeText = "BOUND"; }
+
+      const expDate = item.expiry ? new Date(item.expiry).toLocaleDateString() : "Never";
+
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.innerHTML = `
+        <div class="item-top">
+          <span class="key-code">${key}</span>
+          <span class="badge ${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="item-meta">
+          Owner: ${owner}<br>
+          Device: ${bound ? item.device_id : "Not bound"}<br>
+          Expiry: ${expDate} | Note: ${item.note || "—"}
+        </div>
+        <div class="item-actions">
+          <button onclick="copyKey('${key}')">Copy</button>
+          <button onclick="editKey('${key}')">Edit</button>
+          <button onclick="revokeKey('${key}', ${revoked})">${revoked ? 'Unrevoke' : 'Revoke'}</button>
+          <button onclick="unbindDevice('${key}')">Reset Device</button>
+          <button class="danger" onclick="deleteKey('${key}')">Delete</button>
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+
+    if (shown === 0) listEl.innerHTML = '<div class="empty">No matching keys.</div>';
+  }
+
+  function copyKey(key) {
+    if (navigator.clipboard) navigator.clipboard.writeText(key).then(() => alert("Copied: " + key));
+    else alert(key);
+  }
+  function revokeKey(key, r) { db.ref('licenses/' + key + '/status').set(r ? 'active' : 'revoked'); }
+  function unbindDevice(key) { db.ref('licenses/' + key + '/device_id').set(""); }
+  function deleteKey(key) {
+    if (!confirm("Delete key " + key + "?")) return;
+    db.ref('licenses/' + key).remove();
+    // remove from owner's keys list too
+    Object.keys(allUsers).forEach(uid => {
+      if (allUsers[uid].keys && allUsers[uid].keys[key]) {
+        db.ref('users/' + uid + '/keys/' + key).remove();
+      }
+    });
+  }
+
+  function editKey(key) {
+    const item = allKeys[key] || {};
+    const expDate = item.expiry ? new Date(item.expiry).toISOString().slice(0, 10) : "";
+    let userOptions = `<option value="">-- Unassigned --</option>`;
+    Object.keys(allUsers).forEach(uid => {
+      const sel = item.owner_uid === uid ? "selected" : "";
+      userOptions += `<option value="${uid}" ${sel}>${allUsers[uid].name} (${allUsers[uid].email})</option>`;
+    });
+
+    openEdit("Edit License: " + key, `
+      <div class="field"><label>Owner (User)</label><select id="edOwner">${userOptions}</select></div>
+      <div class="field"><label>Device ID</label><input id="edDevice" value="${item.device_id || ''}"></div>
+      <div class="field"><label>Expiry Date</label><input id="edExpiry" type="date" value="${expDate}"></div>
+      <div class="field"><label>Note</label><input id="edNote" value="${item.note || ''}"></div>
+    `, () => {
+      const expStr = document.getElementById('edExpiry').value;
+      const expiry = expStr ? new Date(expStr).getTime() : 0;
+      const newOwner = document.getElementById('edOwner').value;
+      const oldOwner = item.owner_uid || "";
+
+      db.ref('licenses/' + key).update({
+        owner_uid: newOwner,
+        device_id: document.getElementById('edDevice').value.trim(),
+        expiry: expiry,
+        note: document.getElementById('edNote').value.trim()
+      });
+
+      // Sync users/$uid/keys
+      if (oldOwner && oldOwner !== newOwner) db.ref('users/' + oldOwner + '/keys/' + key).remove();
+      if (newOwner) db.ref('users/' + newOwner + '/keys/' + key).set(true);
+
+      closeEdit();
+    });
+  }
+
+  /* USERS */
+  function saveUser() {
+    const name = document.getElementById('userName').value.trim();
+    const email = document.getElementById('userEmail').value.trim();
+    if (!name || !email) { alert("Name and Email required"); return; }
+
+    const data = {
+      name, email,
+      role: document.getElementById('userRole').value,
+      vip: document.getElementById('userVip').value === "true",
+      note: document.getElementById('userNote').value.trim(),
+      created: editingUserId && allUsers[editingUserId] ? allUsers[editingUserId].created : Date.now()
+    };
+    const uid = editingUserId || ("u_" + Date.now());
+
+    db.ref('users/' + uid).update(data).then(() => {
+      clearUserForm(); alert("User saved");
+    }).catch(e => alert("Error: " + e.message));
+  }
+
+  function clearUserForm() {
+    editingUserId = null;
+    ['userName','userEmail','userNote'].forEach(id => document.getElementById(id).value = "");
+    document.getElementById('userRole').value = "user";
+    document.getElementById('userVip').value = "false";
+  }
+
+  function renderUsers() {
+    const q = (document.getElementById('searchUser').value || "").toLowerCase();
+    const listEl = document.getElementById('userList');
+    const ids = Object.keys(allUsers);
+    listEl.innerHTML = "";
+
+    if (ids.length === 0) { listEl.innerHTML = '<div class="empty">No users yet.</div>'; return; }
+    ids.sort((a, b) => (allUsers[b].created || 0) - (allUsers[a].created || 0));
+
+    let shown = 0;
+    ids.forEach(uid => {
+      const u = allUsers[uid];
+      const hay = (u.name + " " + u.email + " " + (u.note || "")).toLowerCase();
+      if (q && hay.indexOf(q) === -1) return;
+      shown++;
+
+      const userKeys = u.keys ? Object.keys(u.keys) : [];
+      const keysHtml = userKeys.length
+        ? userKeys.map(k => `<span class="badge key" style="margin:2px; display:inline-block;">${k}</span>`).join("")
+        : '<span style="color:#64748b;">No keys</span>';
+
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.innerHTML = `
+        <div class="item-top">
+          <span class="item-name">${u.name}</span>
+          <div>
+            ${u.vip ? '<span class="badge vip">VIP</span>' : ''}
+            <span class="badge ${u.role === 'admin' ? 'admin' : 'active'}">${(u.role || 'user').toUpperCase()}</span>
+          </div>
+        </div>
+        <div class="item-meta">
+          Email: ${u.email}<br>
+          Note: ${u.note || "—"} | Created: ${new Date(u.created || Date.now()).toLocaleDateString()}<br>
+          Keys (${userKeys.length}): ${keysHtml}
+        </div>
+        <div class="item-actions">
+          <button onclick="editUser('${uid}')">Edit</button>
+          <button onclick="assignKeyToUser('${uid}')">Assign Key</button>
+          <button onclick="toggleVip('${uid}', ${!!u.vip})">${u.vip ? 'Remove VIP' : 'Make VIP'}</button>
+          <button class="danger" onclick="deleteUser('${uid}')">Delete</button>
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+
+    if (shown === 0) listEl.innerHTML = '<div class="empty">No matching users.</div>';
+  }
+
+  function editUser(uid) {
+    const u = allUsers[uid];
+    editingUserId = uid;
+    document.getElementById('userName').value = u.name || "";
+    document.getElementById('userEmail').value = u.email || "";
+    document.getElementById('userRole').value = u.role || "user";
+    document.getElementById('userVip').value = u.vip ? "true" : "false";
+    document.getElementById('userNote').value = u.note || "";
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function toggleVip(uid, current) { db.ref('users/' + uid + '/vip').set(!current); }
+
+  function deleteUser(uid) {
+    if (!confirm("Delete this user?")) return;
+    db.ref('users/' + uid).remove();
+  }
+
+  function assignKeyToUser(uid) {
+    // Show list of keys; multi-select by comma not needed — pick one key to attach
+    const freeKeys = Object.keys(allKeys).filter(k => !allKeys[k].owner_uid || allKeys[k].owner_uid === uid);
+    if (freeKeys.length === 0) { alert("No keys available to assign"); return; }
+
+    const html = `<div class="field"><label>Select Key</label>
+      <select id="assignKeySel">${freeKeys.map(k => `<option value="${k}">${k}</option>`).join("")}</select></div>`;
+    openEdit("Assign Key to " + allUsers[uid].name, html, () => {
+      const k = document.getElementById('assignKeySel').value;
+      db.ref('licenses/' + k).update({ owner_uid: uid });
+      db.ref('users/' + uid + '/keys/' + k).set(true);
+      closeEdit();
+    });
+  }
+
+  /* PAYMENTS */
+  function fillPayUserDropdown() {
+    const sel = document.getElementById('payUser');
+    if (!sel) return;
+    const curr = sel.value;
+    let html = `<option value="">-- Select User --</option>`;
+    Object.keys(allUsers).forEach(uid => {
+      html += `<option value="${uid}">${allUsers[uid].name} (${allUsers[uid].email})</option>`;
+    });
+    sel.innerHTML = html;
+    if (curr) sel.value = curr;
+  }
+
+  function addPayment() {
+    const uid = document.getElementById('payUser').value;
+    const amount = parseFloat(document.getElementById('payAmount').value) || 0;
+    if (!uid) { alert("Select a user"); return; }
+    if (amount <= 0) { alert("Enter valid amount"); return; }
+
+    const u = allUsers[uid] || {};
+    const payId = "pay_" + Date.now();
+    db.ref('payments/' + payId).set({
+      uid, name: u.name || "", email: u.email || "",
+      amount,
+      method: document.getElementById('payMethod').value,
+      txn_id: document.getElementById('payTxn').value.trim(),
+      note: document.getElementById('payNote').value.trim(),
+      status: "pending",
+      created: Date.now()
+    }).then(() => {
+      document.getElementById('payTxn').value = "";
+      document.getElementById('payNote').value = "";
+    }).catch(e => alert("Error: " + e.message));
+  }
+
+  function renderPayments() {
+    const q = (document.getElementById('searchPay').value || "").toLowerCase();
+    const listEl = document.getElementById('payList');
+    const ids = Object.keys(allPayments);
+    listEl.innerHTML = "";
+
+    if (ids.length === 0) { listEl.innerHTML = '<div class="empty">No payments yet.</div>'; return; }
+    ids.sort((a, b) => (allPayments[b].created || 0) - (allPayments[a].created || 0));
+
+    let shown = 0;
+    ids.forEach(pid => {
+      const p = allPayments[pid];
+      const hay = ((p.name||"") + " " + (p.email||"") + " " + (p.txn_id||"") + " " + (p.note||"") + " " + p.status).toLowerCase();
+      if (q && hay.indexOf(q) === -1) return;
+      shown++;
+
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.innerHTML = `
+        <div class="item-top">
+          <span class="item-name">₹${p.amount} — ${p.name || "Unknown"}</span>
+          <span class="badge ${p.status}">${p.status.toUpperCase()}</span>
+        </div>
+        <div class="item-meta">
+          Email: ${p.email || "—"}<br>
+          Method: ${p.method || "—"} | Txn: ${p.txn_id || "—"}<br>
+          Note: ${p.note || "—"}<br>
+          Date: ${new Date(p.created || Date.now()).toLocaleString()}
+        </div>
+        <div class="item-actions">
+          ${p.status !== 'approved' ? `<button class="success" onclick="approvePayment('${pid}')">Approve</button>` : ''}
+          ${p.status !== 'rejected' ? `<button class="danger" onclick="rejectPayment('${pid}')">Reject</button>` : ''}
+          <button class="danger" onclick="deletePayment('${pid}')">Delete</button>
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+
+    if (shown === 0) listEl.innerHTML = '<div class="empty">No matching payments.</div>';
+  }
+
+  function approvePayment(pid) {
+    const p = allPayments[pid];
+    if (!p) return;
+    db.ref('payments/' + pid + '/status').set("approved");
+    if (p.uid) {
+      db.ref('users/' + p.uid + '/vip').set(true);
+      db.ref('users/' + p.uid + '/note').set((allUsers[p.uid] && allUsers[p.uid].note ? allUsers[p.uid].note + " | " : "") + "Payment approved ₹" + p.amount);
+    }
+  }
+
+  function rejectPayment(pid) {
+    db.ref('payments/' + pid + '/status').set("rejected");
+  }
+
+  function deletePayment(pid) {
+    if (confirm("Delete this payment request?")) db.ref('payments/' + pid).remove();
+  }
+
+  /* SETTINGS */
+  function fillConfig() {
+    document.getElementById('maintStatus').value = config.maintenance ? "true" : "false";
+    document.getElementById('maintMsg').value = config.maintenance_msg || "";
+    document.getElementById('cfgVersion').value = config.app_version || "";
+    document.getElementById('cfgForce').value = config.force_update ? "true" : "false";
+    document.getElementById('cfgUrl').value = config.update_url || "";
+    document.getElementById('maintBanner').classList.toggle('on', !!config.maintenance);
+  }
+
+  function saveMaintenance() {
+    db.ref('config').update({
+      maintenance: document.getElementById('maintStatus').value === "true",
+      maintenance_msg: document.getElementById('maintMsg').value.trim()
+    }).then(() => alert("Maintenance saved"));
+  }
+
+  function saveUpdateConfig() {
+    db.ref('config').update({
+      app_version: document.getElementById('cfgVersion').value.trim(),
+      force_update: document.getElementById('cfgForce').value === "true",
+      update_url: document.getElementById('cfgUrl').value.trim()
+    }).then(() => alert("Update config saved"));
+  }
+
+  /* STATS */
+  function updateStats() {
+    const now = Date.now();
+    const keys = Object.keys(allKeys);
+    let active = 0;
+    keys.forEach(k => {
+      const it = allKeys[k];
+      const expired = it.expiry && it.expiry < now;
+      if (it.status !== "revoked" && !expired) active++;
+    });
+    const userIds = Object.keys(allUsers);
+    let vip = 0;
+    userIds.forEach(u => { if (allUsers[u].vip) vip++; });
+
+    const payIds = Object.keys(allPayments);
+    let pending = 0;
+    payIds.forEach(pid => { if (allPayments[pid].status === "pending") pending++; });
+
+    document.getElementById('statTotal').textContent = keys.length;
+    document.getElementById('statActive').textContent = active;
+    document.getElementById('statUsers').textContent = userIds.length;
+    document.getElementById('statPayments').textContent = pending;
+    document.getElementById('statVip').textContent = vip;
+  }
+
+  /* MODAL */
+  function openEdit(title, html, onSave) {
+    document.getElementById('editTitle').textContent = title;
+    document.getElementById('editBody').innerHTML = html;
+    document.getElementById('editModal').classList.add('active');
+    document.getElementById('editSaveBtn').onclick = onSave;
+  }
+  function closeEdit() { document.getElementById('editModal').classList.remove('active'); }
+</script>
+</body>
+</html>
