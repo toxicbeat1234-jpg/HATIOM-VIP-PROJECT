@@ -34,6 +34,7 @@
   .btn.small { width: auto; padding: 8px 14px; font-size: 13px; margin: 0; }
   .btn.danger { background: linear-gradient(90deg, #ef4444, #b91c1c); }
   .btn.success { background: linear-gradient(90deg, #10b981, #047857); }
+  .btn.warn { background: linear-gradient(90deg, #f59e0b, #b45309); }
   .btn.gray { background: #334155; }
   .error { color: #f87171; font-size: 13px; margin-top: 10px; text-align: center; }
 
@@ -111,6 +112,7 @@
   }
   .modal h3 { color: #38bdf8; margin-bottom: 14px; font-size: 16px; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .bulk-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -147,6 +149,7 @@
     <div class="tab active" onclick="switchTab('keys', this)">🔑 Licenses</div>
     <div class="tab" onclick="switchTab('users', this)">👥 Users</div>
     <div class="tab" onclick="switchTab('payments', this)">💳 Payments</div>
+    <div class="tab" onclick="switchTab('broadcast', this)">📢 Notice</div>
     <div class="tab" onclick="switchTab('settings', this)">⚙ Settings</div>
   </div>
 
@@ -157,13 +160,21 @@
       <div class="row">
         <div class="field"><label>Count</label><input id="genCount" type="number" value="1" min="1" max="100"></div>
         <div class="field"><label>Expiry (days)</label><input id="genDays" type="number" value="30" min="1"></div>
+        <div class="field"><label>Prefix (optional)</label><input id="genPrefix" type="text" placeholder="VIP"></div>
         <div class="field"><label>Note</label><input id="genNote" type="text" placeholder="Optional"></div>
         <button class="btn small" onclick="generateKeys()">Generate</button>
       </div>
     </div>
+
     <div class="panel">
       <h3>All License Keys</h3>
       <div class="field"><input id="searchKey" type="text" placeholder="Search key / device / note / owner..." oninput="renderKeys()"></div>
+      <div class="bulk-bar">
+        <button class="btn small gray" onclick="selectAllKeys()">Select All</button>
+        <button class="btn small warn" onclick="bulkExtend(30)">+30 Days Selected</button>
+        <button class="btn small warn" onclick="bulkRevoke()">Revoke Selected</button>
+        <button class="btn small danger" onclick="bulkDeleteKeys()">Delete Selected</button>
+      </div>
       <div id="keyList"><div class="empty">No keys yet.</div></div>
     </div>
   </div>
@@ -204,10 +215,15 @@
     <div class="panel">
       <h3>Add Payment Request</h3>
       <div class="row">
-        <div class="field"><label>User</label>
-          <select id="payUser"></select>
-        </div>
+        <div class="field"><label>User</label><select id="payUser"></select></div>
         <div class="field"><label>Amount</label><input id="payAmount" type="number" value="499"></div>
+        <div class="field"><label>Plan</label>
+          <select id="payPlan">
+            <option value="30">Monthly (30 days)</option>
+            <option value="365">Yearly (365 days)</option>
+            <option value="0">Lifetime</option>
+          </select>
+        </div>
         <div class="field"><label>Method</label>
           <select id="payMethod">
             <option value="UPI">UPI</option>
@@ -218,7 +234,7 @@
         </div>
       </div>
       <div class="row" style="margin-top:10px">
-        <div class="field"><label>Txn ID</label><input id="payTxn" type="text" placeholder="UTR / Txn ID"></div>
+        <div class="field"><label>Txn ID</label><input id="payTxn" type="text"></div>
         <div class="field"><label>Note</label><input id="payNote" type="text"></div>
         <button class="btn small" onclick="addPayment()">Add Payment</button>
       </div>
@@ -227,6 +243,25 @@
       <h3>Payment Requests</h3>
       <div class="field"><input id="searchPay" type="text" placeholder="Search payment..." oninput="renderPayments()"></div>
       <div id="payList"><div class="empty">No payments yet.</div></div>
+    </div>
+  </div>
+
+  <!-- BROADCAST NOTICE -->
+  <div id="tab-broadcast" class="section">
+    <div class="panel">
+      <h3>Broadcast Notice to All Users</h3>
+      <div class="field"><label>Title</label><input id="bcTitle" type="text" placeholder="Server Notice"></div>
+      <div class="field"><label>Message</label><textarea id="bcMsg" rows="3" placeholder="Write message..."></textarea></div>
+      <div class="row">
+        <div class="field"><label>Active</label>
+          <select id="bcActive"><option value="true">ON</option><option value="false">OFF</option></select>
+        </div>
+        <div class="field"><label>Priority</label>
+          <select id="bcType"><option value="info">Info</option><option value="warn">Warning</option><option value="critical">Critical</option></select>
+        </div>
+        <button class="btn small" onclick="saveBroadcast()">Send Notice</button>
+        <button class="btn small danger" onclick="clearBroadcast()">Clear</button>
+      </div>
     </div>
   </div>
 
@@ -268,7 +303,6 @@
   </div>
 </div>
 
-<!-- Firebase Compat SDKs -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -288,17 +322,35 @@
   const auth = firebase.auth();
   const db = firebase.database();
 
-  let allKeys = {}, allUsers = {}, allPayments = {}, config = {};
+  let allKeys = {}, allUsers = {}, allPayments = {}, config = {}, broadcast = {};
   let editingUserId = null;
+  let selectedKeys = new Set();
 
-  /* AUTH */
+  /* ===== AUTH (REST fallback if SDK fails) ===== */
   function login() {
     const email = document.getElementById('email').value.trim();
     const pass = document.getElementById('password').value;
     const err = document.getElementById('loginError');
     err.textContent = "";
     if (!email || !pass) { err.textContent = "Enter email and password"; return; }
-    auth.signInWithEmailAndPassword(email, pass).catch(e => err.textContent = e.message);
+
+    auth.signInWithEmailAndPassword(email, pass).catch(e => {
+      if (e.code === "auth/network-request-failed") {
+        // fallback to REST
+        fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + firebaseConfig.apiKey, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password: pass, returnSecureToken: true })
+        }).then(r => r.json()).then(d => {
+          if (d.error) { err.textContent = d.error.message; return; }
+          document.getElementById('loginScreen').style.display = 'none';
+          document.getElementById('dashboard').style.display = 'block';
+          attachListeners();
+        }).catch(e2 => err.textContent = e2.message);
+      } else {
+        err.textContent = e.message;
+      }
+    });
   }
   function logout() { auth.signOut(); }
 
@@ -307,9 +359,6 @@
       document.getElementById('loginScreen').style.display = 'none';
       document.getElementById('dashboard').style.display = 'block';
       attachListeners();
-    } else {
-      document.getElementById('loginScreen').style.display = 'flex';
-      document.getElementById('dashboard').style.display = 'none';
     }
   });
 
@@ -325,31 +374,18 @@
     if (attached) return;
     attached = true;
 
-    db.ref('licenses').on('value', snap => {
-      allKeys = snap.val() || {};
-      renderKeys(); updateStats();
-    });
-
-    db.ref('users').on('value', snap => {
-      allUsers = snap.val() || {};
-      renderUsers(); fillPayUserDropdown(); updateStats();
-    });
-
-    db.ref('payments').on('value', snap => {
-      allPayments = snap.val() || {};
-      renderPayments(); updateStats();
-    });
-
-    db.ref('config').on('value', snap => {
-      config = snap.val() || {};
-      fillConfig();
-    });
+    db.ref('licenses').on('value', snap => { allKeys = snap.val() || {}; renderKeys(); updateStats(); });
+    db.ref('users').on('value', snap => { allUsers = snap.val() || {}; renderUsers(); fillPayUserDropdown(); updateStats(); });
+    db.ref('payments').on('value', snap => { allPayments = snap.val() || {}; renderPayments(); updateStats(); });
+    db.ref('config').on('value', snap => { config = snap.val() || {}; fillConfig(); });
+    db.ref('broadcast').on('value', snap => { broadcast = snap.val() || {}; fillBroadcast(); });
   }
 
-  /* KEYS */
-  function randomKey() {
+  /* ===== KEYS ===== */
+  function randomKey(prefix) {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let parts = [];
+    if (prefix) parts.push(prefix.toUpperCase());
     for (let p = 0; p < 4; p++) {
       let s = "";
       for (let i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -361,22 +397,23 @@
   function generateKeys() {
     const count = parseInt(document.getElementById('genCount').value) || 1;
     const days = parseInt(document.getElementById('genDays').value) || 30;
+    const prefix = document.getElementById('genPrefix').value.trim();
     const note = document.getElementById('genNote').value.trim();
     const expiry = Date.now() + days * 24 * 60 * 60 * 1000;
 
     let updates = {}, generated = [];
     for (let i = 0; i < count; i++) {
-      const key = randomKey();
+      const key = randomKey(prefix);
       generated.push(key);
       updates['licenses/' + key] = {
-        device_id: "", status: "active", expiry: expiry,
-        created: Date.now(), note: note, owner_uid: ""
+        device_id: "", status: "active", expiry, created: Date.now(), note, owner_uid: ""
       };
     }
     db.ref().update(updates).then(() => {
       alert("Generated:\n\n" + generated.join("\n"));
       document.getElementById('genNote').value = "";
-    }).catch(e => alert("Error: " + e.message));
+      document.getElementById('genPrefix').value = "";
+    }).catch(e => alert(e.message));
   }
 
   function renderKeys() {
@@ -387,7 +424,6 @@
     const now = Date.now();
 
     if (keys.length === 0) { listEl.innerHTML = '<div class="empty">No keys yet.</div>'; return; }
-
     keys.sort((a, b) => (allKeys[b].created || 0) - (allKeys[a].created || 0));
 
     let shown = 0;
@@ -408,12 +444,16 @@
       else if (bound) { badgeClass = "used"; badgeText = "BOUND"; }
 
       const expDate = item.expiry ? new Date(item.expiry).toLocaleDateString() : "Never";
+      const checked = selectedKeys.has(key) ? "checked" : "";
 
       const card = document.createElement('div');
       card.className = 'item-card';
       card.innerHTML = `
         <div class="item-top">
-          <span class="key-code">${key}</span>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" ${checked} onchange="toggleKeySelect('${key}', this.checked)">
+            <span class="key-code">${key}</span>
+          </label>
           <span class="badge ${badgeClass}">${badgeText}</span>
         </div>
         <div class="item-meta">
@@ -435,6 +475,40 @@
     if (shown === 0) listEl.innerHTML = '<div class="empty">No matching keys.</div>';
   }
 
+  function toggleKeySelect(key, checked) {
+    if (checked) selectedKeys.add(key); else selectedKeys.delete(key);
+  }
+  function selectAllKeys() {
+    Object.keys(allKeys).forEach(k => selectedKeys.add(k));
+    renderKeys();
+  }
+  function bulkExtend(days) {
+    if (selectedKeys.size === 0) { alert("Select keys first"); return; }
+    const addMs = days * 24 * 60 * 60 * 1000;
+    let updates = {};
+    selectedKeys.forEach(k => {
+      const base = Math.max(Date.now(), allKeys[k].expiry || Date.now());
+      updates['licenses/' + k + '/expiry'] = base + addMs;
+    });
+    db.ref().update(updates).then(() => alert("Extended " + selectedKeys.size + " key(s) by " + days + " days"));
+  }
+  function bulkRevoke() {
+    if (selectedKeys.size === 0) { alert("Select keys first"); return; }
+    let updates = {};
+    selectedKeys.forEach(k => updates['licenses/' + k + '/status'] = "revoked");
+    db.ref().update(updates).then(() => alert("Revoked " + selectedKeys.size + " key(s)"));
+  }
+  function bulkDeleteKeys() {
+    if (selectedKeys.size === 0) { alert("Select keys first"); return; }
+    if (!confirm("Delete " + selectedKeys.size + " selected key(s)?")) return;
+    let updates = {};
+    selectedKeys.forEach(k => updates['licenses/' + k] = null);
+    db.ref().update(updates).then(() => {
+      selectedKeys.clear();
+      alert("Deleted");
+    });
+  }
+
   function copyKey(key) {
     if (navigator.clipboard) navigator.clipboard.writeText(key).then(() => alert("Copied: " + key));
     else alert(key);
@@ -444,11 +518,8 @@
   function deleteKey(key) {
     if (!confirm("Delete key " + key + "?")) return;
     db.ref('licenses/' + key).remove();
-    // remove from owner's keys list too
     Object.keys(allUsers).forEach(uid => {
-      if (allUsers[uid].keys && allUsers[uid].keys[key]) {
-        db.ref('users/' + uid + '/keys/' + key).remove();
-      }
+      if (allUsers[uid].keys && allUsers[uid].keys[key]) db.ref('users/' + uid + '/keys/' + key).remove();
     });
   }
 
@@ -460,9 +531,8 @@
       const sel = item.owner_uid === uid ? "selected" : "";
       userOptions += `<option value="${uid}" ${sel}>${allUsers[uid].name} (${allUsers[uid].email})</option>`;
     });
-
     openEdit("Edit License: " + key, `
-      <div class="field"><label>Owner (User)</label><select id="edOwner">${userOptions}</select></div>
+      <div class="field"><label>Owner</label><select id="edOwner">${userOptions}</select></div>
       <div class="field"><label>Device ID</label><input id="edDevice" value="${item.device_id || ''}"></div>
       <div class="field"><label>Expiry Date</label><input id="edExpiry" type="date" value="${expDate}"></div>
       <div class="field"><label>Note</label><input id="edNote" value="${item.note || ''}"></div>
@@ -471,28 +541,22 @@
       const expiry = expStr ? new Date(expStr).getTime() : 0;
       const newOwner = document.getElementById('edOwner').value;
       const oldOwner = item.owner_uid || "";
-
       db.ref('licenses/' + key).update({
         owner_uid: newOwner,
         device_id: document.getElementById('edDevice').value.trim(),
-        expiry: expiry,
-        note: document.getElementById('edNote').value.trim()
+        expiry, note: document.getElementById('edNote').value.trim()
       });
-
-      // Sync users/$uid/keys
       if (oldOwner && oldOwner !== newOwner) db.ref('users/' + oldOwner + '/keys/' + key).remove();
       if (newOwner) db.ref('users/' + newOwner + '/keys/' + key).set(true);
-
       closeEdit();
     });
   }
 
-  /* USERS */
+  /* ===== USERS ===== */
   function saveUser() {
     const name = document.getElementById('userName').value.trim();
     const email = document.getElementById('userEmail').value.trim();
     if (!name || !email) { alert("Name and Email required"); return; }
-
     const data = {
       name, email,
       role: document.getElementById('userRole').value,
@@ -501,25 +565,21 @@
       created: editingUserId && allUsers[editingUserId] ? allUsers[editingUserId].created : Date.now()
     };
     const uid = editingUserId || ("u_" + Date.now());
-
     db.ref('users/' + uid).update(data).then(() => {
       clearUserForm(); alert("User saved");
-    }).catch(e => alert("Error: " + e.message));
+    }).catch(e => alert(e.message));
   }
-
   function clearUserForm() {
     editingUserId = null;
     ['userName','userEmail','userNote'].forEach(id => document.getElementById(id).value = "");
     document.getElementById('userRole').value = "user";
     document.getElementById('userVip').value = "false";
   }
-
   function renderUsers() {
     const q = (document.getElementById('searchUser').value || "").toLowerCase();
     const listEl = document.getElementById('userList');
     const ids = Object.keys(allUsers);
     listEl.innerHTML = "";
-
     if (ids.length === 0) { listEl.innerHTML = '<div class="empty">No users yet.</div>'; return; }
     ids.sort((a, b) => (allUsers[b].created || 0) - (allUsers[a].created || 0));
 
@@ -532,7 +592,7 @@
 
       const userKeys = u.keys ? Object.keys(u.keys) : [];
       const keysHtml = userKeys.length
-        ? userKeys.map(k => `<span class="badge key" style="margin:2px; display:inline-block;">${k}</span>`).join("")
+        ? userKeys.map(k => `<span class="badge key" style="margin:2px;display:inline-block;">${k}</span>`).join("")
         : '<span style="color:#64748b;">No keys</span>';
 
       const card = document.createElement('div');
@@ -559,10 +619,8 @@
       `;
       listEl.appendChild(card);
     });
-
     if (shown === 0) listEl.innerHTML = '<div class="empty">No matching users.</div>';
   }
-
   function editUser(uid) {
     const u = allUsers[uid];
     editingUserId = uid;
@@ -573,19 +631,13 @@
     document.getElementById('userNote').value = u.note || "";
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-
   function toggleVip(uid, current) { db.ref('users/' + uid + '/vip').set(!current); }
-
   function deleteUser(uid) {
-    if (!confirm("Delete this user?")) return;
-    db.ref('users/' + uid).remove();
+    if (confirm("Delete this user?")) db.ref('users/' + uid).remove();
   }
-
   function assignKeyToUser(uid) {
-    // Show list of keys; multi-select by comma not needed — pick one key to attach
     const freeKeys = Object.keys(allKeys).filter(k => !allKeys[k].owner_uid || allKeys[k].owner_uid === uid);
-    if (freeKeys.length === 0) { alert("No keys available to assign"); return; }
-
+    if (freeKeys.length === 0) { alert("No keys available"); return; }
     const html = `<div class="field"><label>Select Key</label>
       <select id="assignKeySel">${freeKeys.map(k => `<option value="${k}">${k}</option>`).join("")}</select></div>`;
     openEdit("Assign Key to " + allUsers[uid].name, html, () => {
@@ -596,30 +648,27 @@
     });
   }
 
-  /* PAYMENTS */
+  /* ===== PAYMENTS ===== */
   function fillPayUserDropdown() {
     const sel = document.getElementById('payUser');
     if (!sel) return;
     const curr = sel.value;
     let html = `<option value="">-- Select User --</option>`;
-    Object.keys(allUsers).forEach(uid => {
-      html += `<option value="${uid}">${allUsers[uid].name} (${allUsers[uid].email})</option>`;
-    });
+    Object.keys(allUsers).forEach(uid => html += `<option value="${uid}">${allUsers[uid].name} (${allUsers[uid].email})</option>`);
     sel.innerHTML = html;
     if (curr) sel.value = curr;
   }
-
   function addPayment() {
     const uid = document.getElementById('payUser').value;
     const amount = parseFloat(document.getElementById('payAmount').value) || 0;
     if (!uid) { alert("Select a user"); return; }
     if (amount <= 0) { alert("Enter valid amount"); return; }
-
     const u = allUsers[uid] || {};
     const payId = "pay_" + Date.now();
     db.ref('payments/' + payId).set({
       uid, name: u.name || "", email: u.email || "",
       amount,
+      plan_days: parseInt(document.getElementById('payPlan').value) || 30,
       method: document.getElementById('payMethod').value,
       txn_id: document.getElementById('payTxn').value.trim(),
       note: document.getElementById('payNote').value.trim(),
@@ -628,15 +677,13 @@
     }).then(() => {
       document.getElementById('payTxn').value = "";
       document.getElementById('payNote').value = "";
-    }).catch(e => alert("Error: " + e.message));
+    }).catch(e => alert(e.message));
   }
-
   function renderPayments() {
     const q = (document.getElementById('searchPay').value || "").toLowerCase();
     const listEl = document.getElementById('payList');
     const ids = Object.keys(allPayments);
     listEl.innerHTML = "";
-
     if (ids.length === 0) { listEl.innerHTML = '<div class="empty">No payments yet.</div>'; return; }
     ids.sort((a, b) => (allPayments[b].created || 0) - (allPayments[a].created || 0));
 
@@ -656,41 +703,71 @@
         </div>
         <div class="item-meta">
           Email: ${p.email || "—"}<br>
-          Method: ${p.method || "—"} | Txn: ${p.txn_id || "—"}<br>
+          Plan: ${p.plan_days || 30} days | Method: ${p.method || "—"} | Txn: ${p.txn_id || "—"}<br>
           Note: ${p.note || "—"}<br>
           Date: ${new Date(p.created || Date.now()).toLocaleString()}
         </div>
         <div class="item-actions">
-          ${p.status !== 'approved' ? `<button class="success" onclick="approvePayment('${pid}')">Approve</button>` : ''}
+          ${p.status !== 'approved' ? `<button class="success" onclick="approvePayment('${pid}')">Approve & Issue Key</button>` : ''}
           ${p.status !== 'rejected' ? `<button class="danger" onclick="rejectPayment('${pid}')">Reject</button>` : ''}
           <button class="danger" onclick="deletePayment('${pid}')">Delete</button>
         </div>
       `;
       listEl.appendChild(card);
     });
-
     if (shown === 0) listEl.innerHTML = '<div class="empty">No matching payments.</div>';
   }
-
   function approvePayment(pid) {
     const p = allPayments[pid];
     if (!p) return;
-    db.ref('payments/' + pid + '/status').set("approved");
+    const days = p.plan_days || 30;
+    const expiry = days > 0 ? Date.now() + days * 24 * 60 * 60 * 1000 : 0;
+    const newKey = randomKey("VIP");
+
+    let updates = {};
+    updates['payments/' + pid + '/status'] = "approved";
+    updates['payments/' + pid + '/issued_key'] = newKey;
+
+    updates['licenses/' + newKey] = {
+      device_id: "", status: "active", expiry, created: Date.now(),
+      note: "Auto-issued for payment " + pid, owner_uid: p.uid || ""
+    };
+
     if (p.uid) {
-      db.ref('users/' + p.uid + '/vip').set(true);
-      db.ref('users/' + p.uid + '/note').set((allUsers[p.uid] && allUsers[p.uid].note ? allUsers[p.uid].note + " | " : "") + "Payment approved ₹" + p.amount);
+      updates['users/' + p.uid + '/vip'] = true;
+      updates['users/' + p.uid + '/keys/' + newKey] = true;
     }
-  }
 
-  function rejectPayment(pid) {
-    db.ref('payments/' + pid + '/status').set("rejected");
+    db.ref().update(updates).then(() => {
+      alert("Approved! Issued key:\n\n" + newKey);
+    }).catch(e => alert(e.message));
   }
-
+  function rejectPayment(pid) { db.ref('payments/' + pid + '/status').set("rejected"); }
   function deletePayment(pid) {
     if (confirm("Delete this payment request?")) db.ref('payments/' + pid).remove();
   }
 
-  /* SETTINGS */
+  /* ===== BROADCAST ===== */
+  function fillBroadcast() {
+    document.getElementById('bcTitle').value = broadcast.title || "";
+    document.getElementById('bcMsg').value = broadcast.message || "";
+    document.getElementById('bcActive').value = broadcast.active ? "true" : "false";
+    document.getElementById('bcType').value = broadcast.type || "info";
+  }
+  function saveBroadcast() {
+    db.ref('broadcast').set({
+      title: document.getElementById('bcTitle').value.trim(),
+      message: document.getElementById('bcMsg').value.trim(),
+      active: document.getElementById('bcActive').value === "true",
+      type: document.getElementById('bcType').value,
+      updated: Date.now()
+    }).then(() => alert("Broadcast saved"));
+  }
+  function clearBroadcast() {
+    db.ref('broadcast').remove().then(() => alert("Broadcast cleared"));
+  }
+
+  /* ===== SETTINGS ===== */
   function fillConfig() {
     document.getElementById('maintStatus').value = config.maintenance ? "true" : "false";
     document.getElementById('maintMsg').value = config.maintenance_msg || "";
@@ -699,14 +776,12 @@
     document.getElementById('cfgUrl').value = config.update_url || "";
     document.getElementById('maintBanner').classList.toggle('on', !!config.maintenance);
   }
-
   function saveMaintenance() {
     db.ref('config').update({
       maintenance: document.getElementById('maintStatus').value === "true",
       maintenance_msg: document.getElementById('maintMsg').value.trim()
     }).then(() => alert("Maintenance saved"));
   }
-
   function saveUpdateConfig() {
     db.ref('config').update({
       app_version: document.getElementById('cfgVersion').value.trim(),
@@ -715,7 +790,7 @@
     }).then(() => alert("Update config saved"));
   }
 
-  /* STATS */
+  /* ===== STATS ===== */
   function updateStats() {
     const now = Date.now();
     const keys = Object.keys(allKeys);
@@ -728,7 +803,6 @@
     const userIds = Object.keys(allUsers);
     let vip = 0;
     userIds.forEach(u => { if (allUsers[u].vip) vip++; });
-
     const payIds = Object.keys(allPayments);
     let pending = 0;
     payIds.forEach(pid => { if (allPayments[pid].status === "pending") pending++; });
@@ -740,7 +814,7 @@
     document.getElementById('statVip').textContent = vip;
   }
 
-  /* MODAL */
+  /* ===== MODAL ===== */
   function openEdit(title, html, onSave) {
     document.getElementById('editTitle').textContent = title;
     document.getElementById('editBody').innerHTML = html;
